@@ -131,7 +131,8 @@ private fun configurePlayer(
         domStorageEnabled = true
         allowFileAccess = false
         allowContentAccess = false
-        mediaPlaybackRequiresUserGesture = true
+        // Opening a result or using Previous/Next is the playback gesture.
+        mediaPlaybackRequiresUserGesture = false
     }
     webView.webViewClient = object : WebViewClient() {
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
@@ -160,5 +161,5 @@ private fun configurePlayer(
 private fun playerUrl(videoId: String, musicMode: Boolean): String {
     require(Regex("[A-Za-z0-9_-]{11}").matches(videoId))
     if (musicMode) return "https://music.youtube.com/watch?v=$videoId"
-    return "https://www.youtube.com/embed/$videoId?playsinline=1&controls=1"
+    return "https://www.youtube.com/embed/$videoId?playsinline=1&controls=1&autoplay=1"
 }
