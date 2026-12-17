@@ -1,14 +1,17 @@
 package io.github.mohdhanifali.ytmrs
 
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -32,6 +35,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.withTimeout
 import org.json.JSONArray
 import org.json.JSONObject
+import org.json.JSONException
 import java.io.IOException
 import java.io.InterruptedIOException
 import java.util.concurrent.TimeUnit
@@ -56,6 +60,23 @@ internal object RustSearch {
 }
 
 private data class Song(val id: String, val title: String, val subtitle: String)
+
+private fun readQueue(saved: String): List<Song> {
+    val rows = try {
+        JSONArray(saved)
+    } catch (_: JSONException) {
+        return emptyList()
+    }
+    return (0 until rows.length()).mapNotNull { index ->
+        val row = rows.optJSONObject(index) ?: return@mapNotNull null
+        val id = row.optString("id")
+        val title = row.optString("title")
+        if (!Regex("[A-Za-z0-9_-]{11}").matches(id) || title.isBlank()) {
+            return@mapNotNull null
+        }
+        Song(id, title, row.optString("subtitle"))
+    }.distinctBy(Song::id)
+}
 
 private fun searchSongs(query: String): List<Song> {
     val version = "1.20261006.10.00"
@@ -90,7 +111,27 @@ internal fun MusicSearch(onOpenPlayer: () -> Unit) {
     var searched by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(false) }
     var searchError by remember { mutableStateOf<Int?>(null) }
-    var queue by remember { mutableStateOf(emptyList<Song>()) }
+    val queuePreferences = remember(context) {
+        context.getSharedPreferences("play_queue", Context.MODE_PRIVATE)
+    }
+    var queue by remember(queuePreferences) {
+        mutableStateOf(readQueue(queuePreferences.getString("songs", "[]") ?: "[]"))
+    }
+
+    fun saveQueue(updated: List<Song>) {
+        queue = updated
+        val rows = JSONArray()
+        updated.forEach { song ->
+            rows.put(JSONObject().put("id", song.id).put("title", song.title).put("subtitle", song.subtitle))
+        }
+        queuePreferences.edit().putString("songs", rows.toString()).apply()
+    }
+
+    fun moveQueuedSong(from: Int, to: Int) {
+        val updated = queue.toMutableList()
+        updated.add(to, updated.removeAt(from))
+        saveQueue(updated)
+    }
     var selectedSong by remember { mutableStateOf<Song?>(null) }
     var songs by remember { mutableStateOf(emptyList<Song>()) }
 
@@ -174,8 +215,21 @@ internal fun MusicSearch(onOpenPlayer: () -> Unit) {
         }
         if (queue.isNotEmpty()) {
             item { Text(stringResource(R.string.play_queue), style = MaterialTheme.typography.titleMedium) }
-            items(queue, key = { "queue-${it.id}" }) { song ->
-                TextButton(onClick = { play(song) }) { Text(song.title) }
+            itemsIndexed(queue, key = { _, song -> "queue-${song.id}" }) { index, song ->
+                Column {
+                    TextButton(onClick = { play(song) }) { Text(song.title) }
+                    Row {
+                        TextButton(enabled = index > 0, onClick = { moveQueuedSong(index, index - 1) }) {
+                            Text(stringResource(R.string.move_up))
+                        }
+                        TextButton(enabled = index < queue.lastIndex, onClick = { moveQueuedSong(index, index + 1) }) {
+                            Text(stringResource(R.string.move_down))
+                        }
+                        TextButton(onClick = { saveQueue(queue.filterNot { it.id == song.id }) }) {
+                            Text(stringResource(R.string.remove_song))
+                        }
+                    }
+                }
             }
         }
         items(songs, key = { "search-${it.id}" }) { song ->
@@ -184,7 +238,7 @@ internal fun MusicSearch(onOpenPlayer: () -> Unit) {
                 TextButton(onClick = { play(song) }, modifier = Modifier.weight(1f)) {
                     Text(listOf(song.title, song.subtitle).filter(String::isNotBlank).joinToString("\n"))
                 }
-                TextButton(enabled = !queued, onClick = { queue = queue + song }) {
+                TextButton(enabled = !queued, onClick = { saveQueue(queue + song) }) {
                     Text(stringResource(if (queued) R.string.queued else R.string.add_to_queue))
                 }
             }
