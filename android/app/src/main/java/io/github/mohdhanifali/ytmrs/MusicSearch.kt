@@ -25,7 +25,9 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.withTimeout
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
@@ -79,7 +81,7 @@ internal fun MusicSearch(onOpenPlayer: () -> Unit) {
     var query by remember { mutableStateOf("") }
     var searched by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(false) }
-    var failed by remember { mutableStateOf(false) }
+    var searchError by remember { mutableStateOf<Int?>(null) }
     var selectedSong by remember { mutableStateOf<Song?>(null) }
     var songs by remember { mutableStateOf(emptyList<Song>()) }
 
@@ -119,26 +121,32 @@ internal fun MusicSearch(onOpenPlayer: () -> Unit) {
             Button(enabled = query.isNotBlank() && !loading, onClick = {
                 val submitted = query.trim()
                 searched = true
-                failed = false
+                searchError = null
                 loading = true
                 songs = emptyList()
                 scope.launch {
+                    // Keep the blocking request separate so the UI deadline also covers DNS stalls.
+                    val request = scope.async(Dispatchers.IO) { runCatching { searchSongs(submitted) } }
                     try {
-                        songs = withContext(Dispatchers.IO) { searchSongs(submitted) }
+                        songs = withTimeout(15_000L) { request.await().getOrThrow() }
+                    } catch (_: TimeoutCancellationException) {
+                        searchError = R.string.search_timeout
                     } catch (error: CancellationException) {
                         throw error
                     } catch (_: Exception) {
-                        failed = true
+                        searchError = R.string.search_failed
                     } finally {
+                        request.cancel()
                         loading = false
                     }
                 }
             }) { Text(stringResource(R.string.search)) }
         }
         item {
+            val error = searchError
             when {
                 loading -> Text(stringResource(R.string.searching))
-                failed -> Text(stringResource(R.string.search_failed))
+                error != null -> Text(stringResource(error))
                 searched && songs.isEmpty() -> Text(stringResource(R.string.no_results))
             }
             if (query.isNotBlank()) {

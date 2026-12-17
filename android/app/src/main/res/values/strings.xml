@@ -16,4 +16,5 @@
     <string name="close_player">Close</string>
     <string name="player_load_failed">Couldn’t load the embedded player.</string>
     <string name="player_loading">Loading YouTube player…</string>
+    <string name="search_timeout">YouTube Music took too long to respond. Tap Search to try again.</string>
 </resources>
