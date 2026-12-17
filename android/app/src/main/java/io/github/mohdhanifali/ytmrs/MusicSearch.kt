@@ -31,10 +31,22 @@ import kotlinx.coroutines.withTimeout
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.URL
+import java.io.InterruptedIOException
+import java.util.concurrent.TimeUnit
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 
 private const val ORIGIN = "https://music.youtube.com"
+
+private val searchHttp = OkHttpClient.Builder()
+    .fastFallback(true)
+    .followRedirects(false)
+    .callTimeout(14, TimeUnit.SECONDS)
+    .connectTimeout(5, TimeUnit.SECONDS)
+    .readTimeout(10, TimeUnit.SECONDS)
+    .build()
 
 internal object RustSearch {
     init { System.loadLibrary("ytmrs_search") }
@@ -50,27 +62,21 @@ private fun searchSongs(query: String): List<Song> {
         .put("hl", "en").put("gl", "MY")
     val body = JSONObject().put("context", JSONObject().put("client", client))
         .put("query", query).put("params", "EgWKAQIIAWoKEAkQBRAKEAMQBA%3D%3D")
-    val connection = URL("$ORIGIN/youtubei/v1/search?prettyPrint=false").openConnection() as HttpURLConnection
-    try {
-        connection.instanceFollowRedirects = false
-        connection.connectTimeout = 8000
-        connection.readTimeout = 10000
-        connection.requestMethod = "POST"
-        connection.doOutput = true
-        connection.setRequestProperty("Content-Type", "application/json")
-        connection.setRequestProperty("Origin", ORIGIN)
-        connection.setRequestProperty("X-YouTube-Client-Name", "67")
-        connection.setRequestProperty("X-YouTube-Client-Version", version)
-        connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
-        if (connection.responseCode != 200) throw IOException("YouTube Music search failed")
-        val response = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-        val parsed = JSONArray(RustSearch.parse(response) ?: throw IOException("Invalid search response"))
-        return List(parsed.length()) { index ->
+    val request = Request.Builder()
+        .url("$ORIGIN/youtubei/v1/search?prettyPrint=false")
+        .header("Origin", ORIGIN)
+        .header("X-YouTube-Client-Name", "67")
+        .header("X-YouTube-Client-Version", version)
+        .post(body.toString().toRequestBody("application/json".toMediaType()))
+        .build()
+    return searchHttp.newCall(request).execute().use { response ->
+        if (!response.isSuccessful) throw IOException("YouTube Music search failed: HTTP ${response.code}")
+        val payload = response.body?.string() ?: throw IOException("Empty search response")
+        val parsed = JSONArray(RustSearch.parse(payload) ?: throw IOException("Invalid search response"))
+        List(parsed.length()) { index ->
             val row = parsed.getJSONObject(index)
             Song(row.getString("id"), row.getString("title"), row.getString("subtitle"))
         }
-    } finally {
-        connection.disconnect()
     }
 }
 
@@ -130,6 +136,8 @@ internal fun MusicSearch(onOpenPlayer: () -> Unit) {
                     try {
                         songs = withTimeout(15_000L) { request.await().getOrThrow() }
                     } catch (_: TimeoutCancellationException) {
+                        searchError = R.string.search_timeout
+                    } catch (_: InterruptedIOException) {
                         searchError = R.string.search_timeout
                     } catch (error: CancellationException) {
                         throw error

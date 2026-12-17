@@ -10,8 +10,8 @@ android {
         applicationId = "io.github.mohdhanifali.ytmrs"
         minSdk = 26
         targetSdk = 35
-        versionCode = 5
-        versionName = "0.3.2"
+        versionCode = 6
+        versionName = "0.3.3"
         ndk { abiFilters += "arm64-v8a" }
     }
     buildFeatures { compose = true }
@@ -25,5 +25,6 @@ dependencies {
     implementation(platform("androidx.compose:compose-bom:2025.04.01"))
     implementation("androidx.compose.material3:material3")
     implementation("androidx.activity:activity-compose:1.10.1")
+    implementation("com.squareup.okhttp3:okhttp:5.1.0")
     implementation("androidx.media3:media3-exoplayer:1.6.1")
 }
