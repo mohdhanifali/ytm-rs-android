@@ -6,6 +6,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -65,9 +68,9 @@ class MainActivity : ComponentActivity() {
             MaterialTheme(colorScheme = darkColorScheme()) {
                 androidx.compose.material3.Surface {
                     Column(
-                        modifier = Modifier.fillMaxSize().padding(24.dp),
+                        modifier = Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium)
                         Button(onClick = { chooseAudio.launch("audio/*") }) {
@@ -84,6 +87,7 @@ class MainActivity : ComponentActivity() {
                             Text(stringResource(if (playing) R.string.pause else R.string.play))
                         }
                         if (playbackError) Text(stringResource(R.string.playback_error))
+                        Box(Modifier.weight(1f).fillMaxWidth()) { MusicSearch() }
                     }
                 }
             }

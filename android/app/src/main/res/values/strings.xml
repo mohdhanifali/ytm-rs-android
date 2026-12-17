@@ -4,4 +4,11 @@
     <string name="play">Play</string>
     <string name="pause">Pause</string>
     <string name="playback_error">Unable to play this audio file.</string>
+    <string name="search_music">Search YouTube Music</string>
+    <string name="search">Search</string>
+    <string name="searching">Searching YouTube Music…</string>
+    <string name="search_failed">Couldn’t load results. Try again or open YouTube Music.</string>
+    <string name="no_results">No songs found.</string>
+    <string name="open_search">Open search in YouTube Music</string>
+    <string name="no_browser">No app can open this link.</string>
 </resources>
