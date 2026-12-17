@@ -15,4 +15,5 @@
     <string name="open_in_youtube_music">Open in YouTube Music</string>
     <string name="close_player">Close</string>
     <string name="player_load_failed">Couldn’t load the embedded player.</string>
+    <string name="player_loading">Loading YouTube player…</string>
 </resources>

@@ -3,6 +3,7 @@ package io.github.mohdhanifali.ytmrs
 import android.annotation.SuppressLint
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
@@ -42,6 +43,7 @@ internal fun NowPlaying(
     val activity = LocalContext.current as ComponentActivity
     val dismiss by rememberUpdatedState(onDismiss)
     var loadFailed by remember(videoId) { mutableStateOf(false) }
+    var loading by remember(videoId) { mutableStateOf(true) }
 
     // End the foreground player session when this app leaves the foreground.
     DisposableEffect(activity) {
@@ -64,14 +66,22 @@ internal fun NowPlaying(
                     style = MaterialTheme.typography.titleLarge,
                 )
                 Text(title, modifier = Modifier.padding(horizontal = 16.dp))
+                if (loading) {
+                    Text(stringResource(R.string.player_loading), modifier = Modifier.padding(horizontal = 16.dp))
+                }
                 AndroidView(
                     modifier = Modifier.fillMaxWidth().height(240.dp),
                     factory = { context ->
                         WebView(context).apply {
-                            configurePlayer(this) { loadFailed = true }
-                            // Android's base URL supplies the app identity as the iframe referrer.
-                            val origin = "https://${context.packageName}"
-                            loadDataWithBaseURL(origin, playerHtml(videoId), "text/html", "UTF-8", null)
+                            val embed = playerUrl(videoId)
+                            configurePlayer(
+                                webView = this,
+                                embed = embed,
+                                onPageFinished = { loading = false },
+                                onLoadFailed = { loadFailed = true; loading = false },
+                            )
+                            val referrer = "https://${context.packageName}/"
+                            loadUrl(embed, mapOf("Referer" to referrer))
                         }
                     },
                     onRelease = { it.destroy() },
@@ -92,7 +102,12 @@ internal fun NowPlaying(
 }
 
 @SuppressLint("SetJavaScriptEnabled")
-private fun configurePlayer(webView: WebView, onLoadFailed: () -> Unit) {
+private fun configurePlayer(
+    webView: WebView,
+    embed: String,
+    onPageFinished: () -> Unit,
+    onLoadFailed: () -> Unit,
+) {
     webView.settings.apply {
         javaScriptEnabled = true
         domStorageEnabled = true
@@ -102,29 +117,25 @@ private fun configurePlayer(webView: WebView, onLoadFailed: () -> Unit) {
     }
     webView.webViewClient = object : WebViewClient() {
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
-            request.isForMainFrame
+            request.isForMainFrame && request.url.toString() != embed
+
+        override fun onPageFinished(view: WebView, url: String) {
+            onPageFinished()
+        }
+
+        override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
+            if (request.isForMainFrame) onLoadFailed()
+        }
 
         override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
-            if (request.isForMainFrame || request.url.path?.startsWith("/embed/") == true) {
+            if (request.isForMainFrame) {
                 onLoadFailed()
             }
         }
     }
 }
 
-private fun playerHtml(videoId: String): String {
+private fun playerUrl(videoId: String): String {
     require(Regex("[A-Za-z0-9_-]{11}").matches(videoId))
-    return """
-        <!doctype html>
-        <html lang="en">
-        <meta name="viewport" content="width=device-width, initial-scale=1">
-        <meta name="referrer" content="strict-origin-when-cross-origin">
-        <style>
-            html, body { width: 100%; height: 100%; margin: 0; background: #000; }
-            iframe { display: block; width: 100%; height: 100%; border: 0; }
-        </style>
-        <iframe title="YouTube player" src="https://www.youtube.com/embed/$videoId?playsinline=1"
-            allow="encrypted-media; picture-in-picture"></iframe>
-        </html>
-    """.trimIndent()
+    return "https://www.youtube.com/embed/$videoId?playsinline=1&controls=1"
 }
