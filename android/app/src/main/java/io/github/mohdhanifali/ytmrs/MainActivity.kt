@@ -87,7 +87,7 @@ class MainActivity : ComponentActivity() {
                             Text(stringResource(if (playing) R.string.pause else R.string.play))
                         }
                         if (playbackError) Text(stringResource(R.string.playback_error))
-                        Box(Modifier.weight(1f).fillMaxWidth()) { MusicSearch() }
+                        Box(Modifier.weight(1f).fillMaxWidth()) { MusicSearch(onOpenPlayer = player::pause) }
                     }
                 }
             }

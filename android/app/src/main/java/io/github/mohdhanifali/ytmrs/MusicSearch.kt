@@ -73,13 +73,14 @@ private fun searchSongs(query: String): List<Song> {
 }
 
 @Composable
-internal fun MusicSearch() {
+internal fun MusicSearch(onOpenPlayer: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var query by remember { mutableStateOf("") }
     var searched by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
+    var selectedSong by remember { mutableStateOf<Song?>(null) }
     var songs by remember { mutableStateOf(emptyList<Song>()) }
 
     fun open(path: String, key: String, value: String) {
@@ -89,6 +90,18 @@ internal fun MusicSearch() {
         } catch (_: ActivityNotFoundException) {
             Toast.makeText(context, R.string.no_browser, Toast.LENGTH_SHORT).show()
         }
+    }
+
+    selectedSong?.let { song ->
+        NowPlaying(
+            videoId = song.id,
+            title = song.title,
+            onOpenYouTubeMusic = {
+                selectedSong = null
+                open("watch", "v", song.id)
+            },
+            onDismiss = { selectedSong = null },
+        )
     }
 
     LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -135,7 +148,10 @@ internal fun MusicSearch() {
             }
         }
         items(songs, key = { it.id }) { song ->
-            TextButton(onClick = { open("watch", "v", song.id) }) {
+            TextButton(onClick = {
+                onOpenPlayer()
+                selectedSong = song
+            }) {
                 Text(listOf(song.title, song.subtitle).filter(String::isNotBlank).joinToString("\n"))
             }
         }

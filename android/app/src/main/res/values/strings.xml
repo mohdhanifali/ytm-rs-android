@@ -11,4 +11,8 @@
     <string name="no_results">No songs found.</string>
     <string name="open_search">Open search in YouTube Music</string>
     <string name="no_browser">No app can open this link.</string>
+    <string name="now_playing">Now Playing</string>
+    <string name="open_in_youtube_music">Open in YouTube Music</string>
+    <string name="close_player">Close</string>
+    <string name="player_load_failed">Couldn’t load the embedded player.</string>
 </resources>

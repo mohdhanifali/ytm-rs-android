@@ -1,0 +1,130 @@
+package io.github.mohdhanifali.ytmrs
+
+import android.annotation.SuppressLint
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+
+@Composable
+internal fun NowPlaying(
+    videoId: String,
+    title: String,
+    onOpenYouTubeMusic: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val activity = LocalContext.current as ComponentActivity
+    val dismiss by rememberUpdatedState(onDismiss)
+    var loadFailed by remember(videoId) { mutableStateOf(false) }
+
+    // End the foreground player session when this app leaves the foreground.
+    DisposableEffect(activity) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) dismiss()
+        }
+        activity.lifecycle.addObserver(observer)
+        onDispose { activity.lifecycle.removeObserver(observer) }
+    }
+
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+            shape = MaterialTheme.shapes.large,
+        ) {
+            Column(Modifier.padding(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    stringResource(R.string.now_playing),
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    style = MaterialTheme.typography.titleLarge,
+                )
+                Text(title, modifier = Modifier.padding(horizontal = 16.dp))
+                AndroidView(
+                    modifier = Modifier.fillMaxWidth().height(240.dp),
+                    factory = { context ->
+                        WebView(context).apply {
+                            configurePlayer(this) { loadFailed = true }
+                            // Android's base URL supplies the app identity as the iframe referrer.
+                            val origin = "https://${context.packageName}"
+                            loadDataWithBaseURL(origin, playerHtml(videoId), "text/html", "UTF-8", null)
+                        }
+                    },
+                    onRelease = { it.destroy() },
+                )
+                if (loadFailed) {
+                    Text(
+                        stringResource(R.string.player_load_failed),
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
+                }
+                TextButton(onClick = onOpenYouTubeMusic) {
+                    Text(stringResource(R.string.open_in_youtube_music))
+                }
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.close_player)) }
+            }
+        }
+    }
+}
+
+@SuppressLint("SetJavaScriptEnabled")
+private fun configurePlayer(webView: WebView, onLoadFailed: () -> Unit) {
+    webView.settings.apply {
+        javaScriptEnabled = true
+        domStorageEnabled = true
+        allowFileAccess = false
+        allowContentAccess = false
+        mediaPlaybackRequiresUserGesture = true
+    }
+    webView.webViewClient = object : WebViewClient() {
+        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
+            request.isForMainFrame
+
+        override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+            if (request.isForMainFrame || request.url.path?.startsWith("/embed/") == true) {
+                onLoadFailed()
+            }
+        }
+    }
+}
+
+private fun playerHtml(videoId: String): String {
+    require(Regex("[A-Za-z0-9_-]{11}").matches(videoId))
+    return """
+        <!doctype html>
+        <html lang="en">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="referrer" content="strict-origin-when-cross-origin">
+        <style>
+            html, body { width: 100%; height: 100%; margin: 0; background: #000; }
+            iframe { display: block; width: 100%; height: 100%; border: 0; }
+        </style>
+        <iframe title="YouTube player" src="https://www.youtube.com/embed/$videoId?playsinline=1"
+            allow="encrypted-media; picture-in-picture"></iframe>
+        </html>
+    """.trimIndent()
+}
