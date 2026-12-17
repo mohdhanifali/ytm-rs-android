@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">ytm-rs Android</string>
+    <string name="choose_audio">Choose audio file</string>
+    <string name="play">Play</string>
+    <string name="pause">Pause</string>
+    <string name="playback_error">Unable to play this audio file.</string>
+</resources>
