@@ -5,10 +5,12 @@ import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -88,6 +90,7 @@ internal fun MusicSearch(onOpenPlayer: () -> Unit) {
     var searched by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(false) }
     var searchError by remember { mutableStateOf<Int?>(null) }
+    var queue by remember { mutableStateOf(emptyList<Song>()) }
     var selectedSong by remember { mutableStateOf<Song?>(null) }
     var songs by remember { mutableStateOf(emptyList<Song>()) }
 
@@ -100,10 +103,20 @@ internal fun MusicSearch(onOpenPlayer: () -> Unit) {
         }
     }
 
+    fun play(song: Song) {
+        onOpenPlayer()
+        selectedSong = song
+    }
+
     selectedSong?.let { song ->
+        val index = queue.indexOfFirst { it.id == song.id }
+        val previous = if (index > 0) queue[index - 1] else null
+        val next = queue.getOrNull(index + 1)
         NowPlaying(
             videoId = song.id,
             title = song.title,
+            onPrevious = previous?.let { { play(it) } },
+            onNext = next?.let { { play(it) } },
             onOpenYouTubeMusic = {
                 selectedSong = null
                 open("watch", "v", song.id)
@@ -163,12 +176,21 @@ internal fun MusicSearch(onOpenPlayer: () -> Unit) {
                 }
             }
         }
-        items(songs, key = { it.id }) { song ->
-            TextButton(onClick = {
-                onOpenPlayer()
-                selectedSong = song
-            }) {
-                Text(listOf(song.title, song.subtitle).filter(String::isNotBlank).joinToString("\n"))
+        if (queue.isNotEmpty()) {
+            item { Text(stringResource(R.string.play_queue), style = MaterialTheme.typography.titleMedium) }
+            items(queue, key = { "queue-${it.id}" }) { song ->
+                TextButton(onClick = { play(song) }) { Text(song.title) }
+            }
+        }
+        items(songs, key = { "search-${it.id}" }) { song ->
+            val queued = queue.any { it.id == song.id }
+            Row(Modifier.fillMaxWidth()) {
+                TextButton(onClick = { play(song) }, modifier = Modifier.weight(1f)) {
+                    Text(listOf(song.title, song.subtitle).filter(String::isNotBlank).joinToString("\n"))
+                }
+                TextButton(enabled = !queued, onClick = { queue = queue + song }) {
+                    Text(stringResource(if (queued) R.string.queued else R.string.add_to_queue))
+                }
             }
         }
     }

@@ -8,6 +8,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -19,6 +20,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -37,6 +39,8 @@ import androidx.lifecycle.LifecycleEventObserver
 internal fun NowPlaying(
     videoId: String,
     title: String,
+    onPrevious: (() -> Unit)?,
+    onNext: (() -> Unit)?,
     onOpenYouTubeMusic: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -69,28 +73,38 @@ internal fun NowPlaying(
                 if (loading) {
                     Text(stringResource(R.string.player_loading), modifier = Modifier.padding(horizontal = 16.dp))
                 }
-                AndroidView(
-                    modifier = Modifier.fillMaxWidth().height(240.dp),
-                    factory = { context ->
-                        WebView(context).apply {
-                            val embed = playerUrl(videoId)
-                            configurePlayer(
-                                webView = this,
-                                embed = embed,
-                                onPageFinished = { loading = false },
-                                onLoadFailed = { loadFailed = true; loading = false },
-                            )
-                            val referrer = "https://${context.packageName}/"
-                            loadUrl(embed, mapOf("Referer" to referrer))
-                        }
-                    },
-                    onRelease = { it.destroy() },
-                )
+                key(videoId) {
+                    AndroidView(
+                        modifier = Modifier.fillMaxWidth().height(240.dp),
+                        factory = { context ->
+                            WebView(context).apply {
+                                val embed = playerUrl(videoId)
+                                configurePlayer(
+                                    webView = this,
+                                    embed = embed,
+                                    onPageFinished = { loading = false },
+                                    onLoadFailed = { loadFailed = true; loading = false },
+                                )
+                                val referrer = "https://${context.packageName}/"
+                                loadUrl(embed, mapOf("Referer" to referrer))
+                            }
+                        },
+                        onRelease = { it.destroy() },
+                    )
+                }
                 if (loadFailed) {
                     Text(
                         stringResource(R.string.player_load_failed),
                         modifier = Modifier.padding(horizontal = 16.dp),
                     )
+                }
+                Row {
+                    TextButton(enabled = onPrevious != null, onClick = { onPrevious?.invoke() }) {
+                        Text(stringResource(R.string.previous_song))
+                    }
+                    TextButton(enabled = onNext != null, onClick = { onNext?.invoke() }) {
+                        Text(stringResource(R.string.next_song))
+                    }
                 }
                 TextButton(onClick = onOpenYouTubeMusic) {
                     Text(stringResource(R.string.open_in_youtube_music))

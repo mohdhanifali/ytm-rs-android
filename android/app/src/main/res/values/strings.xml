@@ -17,4 +17,9 @@
     <string name="player_load_failed">Couldn’t load the embedded player.</string>
     <string name="player_loading">Loading YouTube player…</string>
     <string name="search_timeout">YouTube Music took too long to respond. Tap Search to try again.</string>
+    <string name="play_queue">Play Queue</string>
+    <string name="add_to_queue">Add to Queue</string>
+    <string name="queued">Queued</string>
+    <string name="previous_song">Previous</string>
+    <string name="next_song">Next</string>
 </resources>
