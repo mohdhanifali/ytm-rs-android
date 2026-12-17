@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -41,13 +42,13 @@ internal fun NowPlaying(
     title: String,
     onPrevious: (() -> Unit)?,
     onNext: (() -> Unit)?,
-    onOpenYouTubeMusic: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val activity = LocalContext.current as ComponentActivity
     val dismiss by rememberUpdatedState(onDismiss)
-    var loadFailed by remember(videoId) { mutableStateOf(false) }
-    var loading by remember(videoId) { mutableStateOf(true) }
+    var musicMode by remember { mutableStateOf(false) }
+    var loadFailed by remember(videoId, musicMode) { mutableStateOf(false) }
+    var loading by remember(videoId, musicMode) { mutableStateOf(true) }
 
     // End the foreground player session when this app leaves the foreground.
     DisposableEffect(activity) {
@@ -60,12 +61,13 @@ internal fun NowPlaying(
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+            modifier = Modifier.fillMaxWidth().then(if (musicMode) Modifier.fillMaxHeight(0.92f) else Modifier)
+                .padding(horizontal = 12.dp),
             shape = MaterialTheme.shapes.large,
         ) {
             Column(Modifier.padding(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    stringResource(R.string.now_playing),
+                    stringResource(if (musicMode) R.string.youtube_music_title else R.string.now_playing),
                     modifier = Modifier.padding(horizontal = 16.dp),
                     style = MaterialTheme.typography.titleLarge,
                 )
@@ -73,20 +75,21 @@ internal fun NowPlaying(
                 if (loading) {
                     Text(stringResource(R.string.player_loading), modifier = Modifier.padding(horizontal = 16.dp))
                 }
-                key(videoId) {
+                key(videoId, musicMode) {
                     AndroidView(
-                        modifier = Modifier.fillMaxWidth().height(240.dp),
+                        modifier = Modifier.fillMaxWidth().then(if (musicMode) Modifier.weight(1f) else Modifier.height(240.dp)),
                         factory = { context ->
                             WebView(context).apply {
-                                val embed = playerUrl(videoId)
+                                val embed = playerUrl(videoId, musicMode)
                                 configurePlayer(
                                     webView = this,
-                                    embed = embed,
+                                    destination = embed,
+                                    musicMode = musicMode,
                                     onPageFinished = { loading = false },
                                     onLoadFailed = { loadFailed = true; loading = false },
                                 )
                                 val referrer = "https://${context.packageName}/"
-                                loadUrl(embed, mapOf("Referer" to referrer))
+                                if (musicMode) loadUrl(embed) else loadUrl(embed, mapOf("Referer" to referrer))
                             }
                         },
                         onRelease = { it.destroy() },
@@ -106,8 +109,8 @@ internal fun NowPlaying(
                         Text(stringResource(R.string.next_song))
                     }
                 }
-                TextButton(onClick = onOpenYouTubeMusic) {
-                    Text(stringResource(R.string.open_in_youtube_music))
+                TextButton(onClick = { musicMode = !musicMode }) {
+                    Text(stringResource(if (musicMode) R.string.switch_to_video else R.string.open_music_inside))
                 }
                 TextButton(onClick = onDismiss) { Text(stringResource(R.string.close_player)) }
             }
@@ -118,7 +121,8 @@ internal fun NowPlaying(
 @SuppressLint("SetJavaScriptEnabled")
 private fun configurePlayer(
     webView: WebView,
-    embed: String,
+    destination: String,
+    musicMode: Boolean,
     onPageFinished: () -> Unit,
     onLoadFailed: () -> Unit,
 ) {
@@ -130,8 +134,12 @@ private fun configurePlayer(
         mediaPlaybackRequiresUserGesture = true
     }
     webView.webViewClient = object : WebViewClient() {
-        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
-            request.isForMainFrame && request.url.toString() != embed
+        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+            val url = request.url
+            if (!request.isForMainFrame) return false
+            if (!musicMode) return url.toString() != destination
+            return url.scheme != "https" || url.host != "music.youtube.com"
+        }
 
         override fun onPageFinished(view: WebView, url: String) {
             onPageFinished()
@@ -149,7 +157,8 @@ private fun configurePlayer(
     }
 }
 
-private fun playerUrl(videoId: String): String {
+private fun playerUrl(videoId: String, musicMode: Boolean): String {
     require(Regex("[A-Za-z0-9_-]{11}").matches(videoId))
+    if (musicMode) return "https://music.youtube.com/watch?v=$videoId"
     return "https://www.youtube.com/embed/$videoId?playsinline=1&controls=1"
 }

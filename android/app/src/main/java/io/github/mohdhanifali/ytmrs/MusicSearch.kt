@@ -117,10 +117,6 @@ internal fun MusicSearch(onOpenPlayer: () -> Unit) {
             title = song.title,
             onPrevious = previous?.let { { play(it) } },
             onNext = next?.let { { play(it) } },
-            onOpenYouTubeMusic = {
-                selectedSong = null
-                open("watch", "v", song.id)
-            },
             onDismiss = { selectedSong = null },
         )
     }
